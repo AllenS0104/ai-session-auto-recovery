@@ -1,0 +1,53 @@
+{
+  "name": "asrp-cli",
+  "version": "0.1.0",
+  "description": "AI Session Recovery Protocol — Recover interrupted AI CLI sessions",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "asrp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": ["ai", "cli", "session", "recovery", "copilot", "checkpoint"],
+  "author": "AllenS0104",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AllenS0104/ai-session-auto-recovery.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AllenS0104/ai-session-auto-recovery/issues"
+  },
+  "homepage": "https://github.com/AllenS0104/ai-session-auto-recovery#readme",
+  "dependencies": {
+    "better-sqlite3": "^11.0.0",
+    "chalk": "^5.3.0",
+    "clipboardy": "^4.0.0",
+    "commander": "^12.0.0",
+    "yaml": "^2.4.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.0",
+    "@types/node": "^20.0.0",
+    "tsup": "^8.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

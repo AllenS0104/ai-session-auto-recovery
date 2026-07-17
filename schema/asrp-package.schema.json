@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://asrp.dev/schema/asrp-package.schema.json",
+  "title": "ASRP Recovery Package",
+  "description": "Interoperable, tool-agnostic envelope for a captured AI CLI session recovery context.",
+  "type": "object",
+  "required": [
+    "format_version",
+    "min_compatible_version",
+    "kind",
+    "source_tool",
+    "exported_at",
+    "session",
+    "recovery_hint"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "format_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Semantic version of the package format used to write this file."
+    },
+    "min_compatible_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Oldest reader version able to best-effort read this package."
+    },
+    "kind": {
+      "const": "asrp.recovery-package"
+    },
+    "source_tool": {
+      "type": "string",
+      "description": "Adapter/tool that produced the source session, e.g. copilot-cli."
+    },
+    "exported_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "session": {
+      "type": "object",
+      "required": ["id", "cwd"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "cwd": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "status": {
+          "type": "string",
+          "enum": ["active", "completed", "interrupted", "stale"]
+        },
+        "statusReason": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "plan": {
+      "type": ["string", "null"]
+    },
+    "todos": {
+      "type": ["object", "null"]
+    },
+    "events": {
+      "type": ["object", "null"]
+    },
+    "recovery_hint": {
+      "type": "string"
+    }
+  }
+}

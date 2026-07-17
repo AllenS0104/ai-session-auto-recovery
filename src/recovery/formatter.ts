@@ -1,0 +1,228 @@
+import chalk from 'chalk';
+import type { SessionInfo } from '../scanner.js';
+import type { DetectionResult } from './detector.js';
+import type { RecoveryContext } from './context-builder.js';
+import { projectFolderName, sessionLabel, isMeaningfulSummary } from '../path-utils.js';
+
+export function formatStatus(session: SessionInfo, detection: DetectionResult): string {
+  const statusIcon = {
+    active: chalk.green('● ACTIVE'),
+    completed: chalk.dim('✓ COMPLETED'),
+    interrupted: chalk.red('⚠ INTERRUPTED'),
+    stale: chalk.dim('✗ STALE'),
+  }[detection.status];
+
+  const age = formatAge(session.updatedAt);
+  const folder = projectFolderName(session.cwd);
+
+  const lines = [
+    `  ${statusIcon}  ${chalk.bold('📁 ' + folder)}`,
+  ];
+  if (isMeaningfulSummary(session.summary)) {
+    lines.push(`  ${chalk.dim('Task:')}     ${session.summary}`);
+  }
+  lines.push(
+    `  ${chalk.dim('ID:')}       ${session.id.slice(0, 8)}...`,
+    `  ${chalk.dim('Dir:')}      ${session.cwd}`,
+    `  ${chalk.dim('Last:')}     ${session.updatedAt.toLocaleString()} (${age})`,
+    `  ${chalk.dim('Reason:')}   ${detection.reason}`,
+    `  ${chalk.dim('Data:')}     ${[
+      session.hasDb ? 'SQLite' : null,
+      session.hasPlan ? 'Plan' : null,
+      session.hasEvents ? 'Events' : null,
+    ].filter(Boolean).join(' + ') || 'none'}`,
+    ''
+  );
+
+  return lines.join('\n');
+}
+
+export function formatSessionList(
+  items: Array<{ session: SessionInfo; detection: DetectionResult }>
+): string {
+  if (items.length === 0) {
+    return chalk.dim('No sessions found.');
+  }
+
+  const header = chalk.bold(`\n📋 All Sessions (${items.length})\n`);
+  const rows = items.map(({ session, detection }) => {
+    const icon = {
+      active: chalk.green('●'),
+      completed: chalk.dim('✓'),
+      interrupted: chalk.red('⚠'),
+      stale: chalk.dim('✗'),
+    }[detection.status];
+
+    const age = formatAge(session.updatedAt);
+    const id = session.id.slice(0, 8);
+    const folder = projectFolderName(session.cwd);
+    const label = folder.length > 32 ? folder.slice(0, 29) + '...' : folder;
+    const task = isMeaningfulSummary(session.summary)
+      ? chalk.dim('  ' + (session.summary.length > 40 ? session.summary.slice(0, 37) + '...' : session.summary))
+      : '';
+
+    return `  ${icon} 📁 ${chalk.cyan(label.padEnd(32))} ${chalk.dim(id)} ${age.padStart(10)}${task}`;
+  });
+
+  return header + rows.join('\n') + '\n';
+}
+
+export function formatRecoveryContext(ctx: RecoveryContext): string {
+  const lines: string[] = [];
+  const sessionStatus = ctx.session.status || 'interrupted';
+  const sessionStatusLabel = {
+    active: 'active',
+    completed: 'completed',
+    interrupted: 'interrupted',
+    stale: 'stale',
+  }[sessionStatus];
+
+  // Header
+  lines.push('## 🔄 Session Recovery Context');
+  lines.push('');
+  lines.push(`**Project**: 📁 ${projectFolderName(ctx.session.cwd)}`);
+  if (isMeaningfulSummary(ctx.session.summary)) {
+    lines.push(`**Task**: ${ctx.session.summary}`);
+  }
+  lines.push(`**Directory**: ${ctx.session.cwd}`);
+  lines.push(`**Last Active**: ${ctx.session.updatedAt.toLocaleString()} (${sessionStatusLabel})`);
+  if (ctx.session.statusReason) {
+    lines.push(`**Status Reason**: ${ctx.session.statusReason}`);
+  }
+  lines.push('');
+
+  // Todos
+  if (ctx.todos && ctx.todos.stats.total > 0) {
+    const s = ctx.todos.stats;
+    lines.push(`**Progress Snapshot**: ${s.done}/${s.total} done, ${s.inProgress} in progress, ${s.pending} pending, ${s.blocked} blocked`);
+    lines.push('');
+    lines.push(`### ✅ Progress (${s.done}/${s.total} done)`);
+    lines.push('');
+
+    const done = ctx.todos.todos.filter(t => t.status === 'done');
+    const inProgress = ctx.todos.todos.filter(t => t.status === 'in_progress');
+    const pending = ctx.todos.todos.filter(t => t.status === 'pending');
+    const blocked = ctx.todos.todos.filter(t => t.status === 'blocked');
+
+    if (done.length > 0) {
+      lines.push('**Done:**');
+      for (const t of done) lines.push(`- [x] ${t.title}`);
+      lines.push('');
+    }
+    if (inProgress.length > 0) {
+      lines.push('**In Progress:**');
+      for (const t of inProgress) lines.push(`- [ ] → ${t.title}`);
+      lines.push('');
+    }
+    if (pending.length > 0) {
+      lines.push('**Pending:**');
+      for (const t of pending) lines.push(`- [ ] ${t.title}`);
+      lines.push('');
+    }
+    if (blocked.length > 0) {
+      lines.push('**Blocked:**');
+      for (const t of blocked) lines.push(`- [!] ${t.title}`);
+      lines.push('');
+    }
+  }
+
+  if (ctx.events && ctx.events.agentStats.total > 0) {
+    lines.push(`**Virtual Agent Snapshot**: ${ctx.events.agentStats.total} total, ${ctx.events.agentStats.completed} completed, ${ctx.events.agentStats.failed} failed, ${ctx.events.agentStats.running} still running`);
+    lines.push('');
+    lines.push(`### 🤖 Virtual Agents (${ctx.events.agentStats.completed}/${ctx.events.agentStats.total} completed)`);
+    lines.push('');
+
+    for (const agent of ctx.events.recentAgents) {
+      const statusLabel = {
+        completed: 'done',
+        failed: 'failed',
+        running: 'in-flight',
+      }[agent.status];
+
+      let line = `- **${agent.agentDisplayName}** — ${statusLabel} — ${agent.task}`;
+      const details: string[] = [];
+
+      if (agent.totalToolCalls !== undefined) details.push(`${agent.totalToolCalls} tool calls`);
+      if (agent.totalTokens !== undefined) details.push(`${agent.totalTokens} tokens`);
+      if (agent.durationMs !== undefined) details.push(`${Math.round(agent.durationMs / 1000)}s`);
+
+      if (details.length > 0) {
+        line += ` (${details.join(', ')})`;
+      }
+
+      lines.push(line);
+
+      if (agent.error) {
+        lines.push(`  Error: ${agent.error}`);
+      }
+    }
+
+    lines.push('');
+  }
+
+  // Plan
+  if (ctx.plan) {
+    lines.push('### 📋 Plan');
+    lines.push('');
+    const planContent = ctx.plan.length > 1800
+      ? ctx.plan.slice(0, 1800) + '\n\n_(plan truncated, see original plan.md)_'
+      : ctx.plan;
+    lines.push(planContent);
+    lines.push('');
+  }
+
+  // User messages
+  if (ctx.events && ctx.events.userMessages.length > 0) {
+    lines.push('### 💬 Last User Requests');
+    lines.push('');
+    for (let i = 0; i < ctx.events.userMessages.length; i++) {
+      lines.push(`${i + 1}. "${ctx.events.userMessages[i]}"`);
+    }
+    lines.push('');
+  }
+
+  // Recent file changes
+  if (ctx.events && ctx.events.recentFileChanges.length > 0) {
+    lines.push('### 📝 Recent File Changes');
+    lines.push('');
+    for (const fc of ctx.events.recentFileChanges) {
+      lines.push(`- ${fc.path} (${fc.action})`);
+    }
+    lines.push('');
+  }
+
+  // Stats
+  if (ctx.events) {
+    lines.push('### 📊 Session Stats');
+    lines.push('');
+    lines.push(`- Total events: ${ctx.events.totalEvents}`);
+    lines.push(`- Time range: ${ctx.events.timeRange.first} → ${ctx.events.timeRange.last}`);
+    lines.push(`- User messages: ${ctx.events.eventCounts['user.message'] || 0}`);
+    lines.push(`- Tool calls: ${ctx.events.eventCounts['tool.execution_start'] || 0}`);
+    lines.push(`- Virtual agents: ${ctx.events.agentStats.total}`);
+    lines.push(`- Agent failures: ${ctx.events.agentStats.failed}`);
+    lines.push(`- Plan changes: ${ctx.events.planChanges}`);
+    if (ctx.events.errors > 0) {
+      lines.push(`- Errors: ${ctx.events.errors}`);
+    }
+    lines.push('');
+  }
+
+  // Recovery hint
+  lines.push('### 🎯 Recovery Hint');
+  lines.push('');
+  lines.push(ctx.recoveryHint);
+  lines.push('');
+
+  return lines.join('\n');
+}
+
+function formatAge(date: Date): string {
+  const ms = Date.now() - date.getTime();
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
