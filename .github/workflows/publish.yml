@@ -1,0 +1,53 @@
+name: Publish to npm
+
+# Publishes asrp-cli to the public npm registry from CI (which sits outside the
+# corporate firewall, so it can reach registry.npmjs.org).
+#
+# One-time setup:
+#   1. Create an npm account and an "Automation" access token at
+#      https://www.npmjs.com/settings/<user>/tokens (from a network that can
+#      reach npm — e.g. a phone hotspot).
+#   2. Add it as a repository secret named NPM_TOKEN:
+#      Settings → Secrets and variables → Actions → New repository secret.
+#
+# Then publish by either:
+#   - pushing a version tag:  git tag v0.1.0 && git push origin v0.1.0
+#   - or running this workflow manually from the Actions tab (workflow_dispatch).
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # enables npm provenance
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
