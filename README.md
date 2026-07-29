@@ -67,6 +67,7 @@ npm link
 asrp doctor
 asrp status
 asrp list
+asrp list --full
 asrp recover <session-id> --copy
 asrp export <session-id> -o session-backup.json
 asrp watch --interval 30
@@ -76,7 +77,7 @@ asrp bg-status
 
 > 💡 第一次使用先跑 `asrp doctor`：它会检查 Node 版本、Copilot session 目录、恢复产物目录可写性、剪贴板与 mindkeep 桥接是否可用，并给出 ✓/!/✗ 诊断（`!` = 可选项未就绪、不阻塞；`✗` = 必须修复）。
 
-> 💡 `recover` / `inspect` 的参数既可以用 session 的 **hash 前缀**（如 `5b82ff55`），也可以直接用**项目文件夹名**（如 `asrp recover W-pilot`）。`list` 现在以文件夹名为主标识显示，因为大多数 session 没有 summary。`recover` 是**只读回顾**：读取 Copilot 已落盘的数据重建现场，不改动、不覆盖任何原始 session。
+> 💡 `recover` / `inspect` 的参数既可以用 session 的 **hash 前缀**（如 `5b82ff55`），也可以直接用**项目文件夹名**（如 `asrp recover W-pilot`）。`list` 现在以文件夹名为主标识显示，因为大多数 session 没有 summary；每行下方还会显示该 session 的**具体位置**（工作目录，`~` 代表 home，过长路径会中间省略），加 `--full` 可显示完整路径并额外列出 `~/.copilot/session-state/<id>` 的 session 数据目录。`recover` 是**只读回顾**：读取 Copilot 已落盘的数据重建现场，不改动、不覆盖任何原始 session。
 
 ### 导出为 ASRP 标准包（Export / Backup Mode）
 

@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import type { SessionInfo } from '../scanner.js';
 import type { DetectionResult } from './detector.js';
 import type { RecoveryContext } from './context-builder.js';
-import { projectFolderName, sessionLabel, isMeaningfulSummary } from '../path-utils.js';
+import { projectFolderName, sessionLabel, isMeaningfulSummary, shortenPath, tildifyPath } from '../path-utils.js';
 
 export function formatStatus(session: SessionInfo, detection: DetectionResult): string {
   const statusIcon = {
@@ -38,7 +38,8 @@ export function formatStatus(session: SessionInfo, detection: DetectionResult): 
 }
 
 export function formatSessionList(
-  items: Array<{ session: SessionInfo; detection: DetectionResult }>
+  items: Array<{ session: SessionInfo; detection: DetectionResult }>,
+  options: { full?: boolean } = {}
 ): string {
   if (items.length === 0) {
     return chalk.dim('No sessions found.');
@@ -61,7 +62,13 @@ export function formatSessionList(
       ? chalk.dim('  ' + (session.summary.length > 40 ? session.summary.slice(0, 37) + '...' : session.summary))
       : '';
 
-    return `  ${icon} 📁 ${chalk.cyan(label.padEnd(32))} ${chalk.dim(id)} ${age.padStart(10)}${task}`;
+    const line = `  ${icon} 📁 ${chalk.cyan(label.padEnd(32))} ${chalk.dim(id)} ${age.padStart(10)}${task}`;
+    const location = options.full ? tildifyPath(session.cwd) : shortenPath(session.cwd, 70);
+    const lines = [line, `      ${chalk.dim('↳ ' + location)}`];
+    if (options.full) {
+      lines.push(`      ${chalk.dim('· session: ' + tildifyPath(session.dir))}`);
+    }
+    return lines.join('\n');
   });
 
   return header + rows.join('\n') + '\n';

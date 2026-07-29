@@ -59,14 +59,15 @@ program
 program
   .command('list')
   .description('List all sessions')
-  .action(async () => {
+  .option('--full', 'Show full (untruncated) locations, including the session-state directory')
+  .action(async (options: { full?: boolean }) => {
     const sessions = await scanSessions();
     const results = [];
     for (const session of sessions) {
       const status = await detectStatus(session);
       results.push({ session, detection: status });
     }
-    console.log(formatSessionList(results));
+    console.log(formatSessionList(results, { full: options.full }));
   });
 
 program

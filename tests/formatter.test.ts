@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRecoveryContext } from '../src/recovery/formatter.js';
+import { formatRecoveryContext, formatSessionList } from '../src/recovery/formatter.js';
 import type { RecoveryContext } from '../src/recovery/context-builder.js';
 
 describe('formatRecoveryContext', () => {
@@ -80,3 +80,43 @@ describe('formatRecoveryContext', () => {
     expect(output).toContain('Process 123 is still running');
   });
 });
+
+describe('formatSessionList', () => {
+  const makeItem = (cwd: string) => ({
+    session: {
+      id: 'abcdef1234567890',
+      dir: 'C:\\Users\\me\\.copilot\\session-state\\abcdef12',
+      cwd,
+      summary: '(no summary)',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      hasDb: true,
+      hasPlan: false,
+      hasEvents: true,
+      lockFile: null,
+      lockPid: null,
+    },
+    detection: { status: 'interrupted' as const, reason: 'no lock file', confidence: 1 },
+  });
+
+  it('shows the session location under each row', () => {
+    const output = formatSessionList([makeItem('C:\\work\\my-app')]);
+    expect(output).toContain('my-app');
+    expect(output).toContain('C:\\work\\my-app');
+  });
+
+  it('shortens very long locations by default', () => {
+    const deep = 'C:\\work\\' + Array.from({ length: 12 }, (_, i) => `segment-${i}`).join('\\');
+    const output = formatSessionList([makeItem(deep)]);
+    expect(output).toContain('...');
+    expect(output).not.toContain(deep);
+  });
+
+  it('prints full locations and the session dir with --full', () => {
+    const deep = 'C:\\work\\' + Array.from({ length: 12 }, (_, i) => `segment-${i}`).join('\\');
+    const output = formatSessionList([makeItem(deep)], { full: true });
+    expect(output).toContain(deep);
+    expect(output).toContain('session:');
+  });
+});
+
