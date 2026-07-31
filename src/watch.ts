@@ -8,6 +8,8 @@ import { buildRecoveryContext, type RecoveryContext } from './recovery/context-b
 import { formatRecoveryContext } from './recovery/formatter.js';
 import { isSamePath } from './path-utils.js';
 import { pushRecoveryToMindkeep } from './bridge/mindkeep.js';
+import { observeIncidentScan } from './incidents.js';
+import { writeDaemonHeartbeat } from './daemon.js';
 
 export interface WatchOptions {
   intervalSeconds: number;
@@ -15,6 +17,7 @@ export interface WatchOptions {
   quiet?: boolean;
   cwdOnly?: boolean;
   mindkeep?: boolean;
+  guardOnly?: boolean;
 }
 
 interface RecoveryIndexEntry {
@@ -40,19 +43,25 @@ export async function runWatch(options: WatchOptions): Promise<void> {
     if (options.cwdOnly) {
       console.log(chalk.dim(`   Filter: ${process.cwd()}`));
     }
+    if (options.guardOnly) {
+      console.log(chalk.dim('   Mode: silent guard (full snapshots only after interruption)'));
+    }
     console.log('');
   }
 
   do {
+    await writeDaemonHeartbeat();
     const entries = await scanAndSnapshot({
       quiet: options.quiet,
       cwdOnly: options.cwdOnly,
       seen,
       recoveryDir,
       mindkeep: options.mindkeep,
+      guardOnly: options.guardOnly,
     });
 
     await writeIndex(recoveryDir, entries);
+    await writeDaemonHeartbeat();
 
     if (options.once) {
       if (!options.quiet) {
@@ -71,17 +80,23 @@ async function scanAndSnapshot(args: {
   seen: Map<string, string>;
   recoveryDir: string;
   mindkeep?: boolean;
+  guardOnly?: boolean;
 }): Promise<RecoveryIndexEntry[]> {
-  const { quiet, cwdOnly, seen, recoveryDir, mindkeep } = args;
+  const { quiet, cwdOnly, seen, recoveryDir, mindkeep, guardOnly } = args;
   const cwd = process.cwd();
   const sessions = await scanSessions();
   const filtered = cwdOnly ? sessions.filter(session => isSamePath(session.cwd, cwd)) : sessions;
+  const detected = await Promise.all(
+    filtered.map(async session => ({
+      session,
+      detection: await detectStatus(session),
+    }))
+  );
+  await observeIncidentScan(detected);
 
   const entries: RecoveryIndexEntry[] = [];
 
-  for (const session of filtered) {
-    const detection = await detectStatus(session);
-
+  for (const { session, detection } of detected) {
     if (detection.status !== 'interrupted' && detection.status !== 'active') {
       continue;
     }
@@ -89,6 +104,11 @@ async function scanAndSnapshot(args: {
     const key = `${detection.status}:${session.updatedAt.toISOString()}`;
     const prev = seen.get(session.id);
     const isNew = prev !== key;
+
+    if (guardOnly && detection.status === 'active') {
+      seen.set(session.id, key);
+      continue;
+    }
 
     const context = await buildRecoveryContext(session);
     const artifact = await writeRecoveryArtifacts(recoveryDir, session, context);

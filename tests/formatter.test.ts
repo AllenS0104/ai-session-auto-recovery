@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatRecoveryContext, formatSessionList } from '../src/recovery/formatter.js';
+import {
+  formatIncidentDashboard,
+  formatRecoveryContext,
+  formatSessionList,
+} from '../src/recovery/formatter.js';
 import type { RecoveryContext } from '../src/recovery/context-builder.js';
 
 describe('formatRecoveryContext', () => {
@@ -99,6 +103,70 @@ describe('formatSessionList', () => {
     detection: { status: 'interrupted' as const, reason: 'no lock file', confidence: 1 },
   });
 
+  describe('formatIncidentDashboard', () => {
+    it('prioritizes the affected task and recovery command', () => {
+      const context: RecoveryContext = {
+        session: {
+          id: 'abcdef1234567890',
+          cwd: 'C:\\work\\asrp',
+          summary: 'Upgrade recovery flow',
+          createdAt: new Date('2026-07-31T01:00:00Z'),
+          updatedAt: new Date('2026-07-31T01:30:00Z'),
+          status: 'interrupted',
+        },
+        plan: null,
+        todos: {
+          todos: [
+            {
+              id: 'upgrade',
+              title: 'Building incident dashboard',
+              description: '',
+              status: 'in_progress',
+              createdAt: '',
+              updatedAt: '',
+            },
+          ],
+          deps: [],
+          stats: { total: 1, done: 0, inProgress: 1, pending: 0, blocked: 0 },
+        },
+        events: null,
+        recoveryHint: 'Continue the dashboard.',
+      };
+
+      const output = formatIncidentDashboard(
+        {
+          id: 'inc-20260731013000-test',
+          detectedAt: '2026-07-31T01:31:00Z',
+          cause: 'observed-process-exit',
+          dismissedAt: null,
+          sessions: [
+            {
+              sessionId: context.session.id,
+              cwd: context.session.cwd,
+              summary: context.session.summary,
+              updatedAt: context.session.updatedAt.toISOString(),
+              lockPid: 123,
+            },
+          ],
+        },
+        [{
+          affected: {
+            sessionId: context.session.id,
+            cwd: context.session.cwd,
+            summary: context.session.summary,
+            updatedAt: context.session.updatedAt.toISOString(),
+            lockPid: 123,
+          },
+          context,
+        }]
+      );
+
+      expect(output).toContain('Upgrade recovery flow');
+      expect(output).toContain('Building incident dashboard');
+      expect(output).toContain('asrp recover abcdef12');
+    });
+  });
+
   it('shows the session location under each row', () => {
     const output = formatSessionList([makeItem('C:\\work\\my-app')]);
     expect(output).toContain('my-app');
@@ -119,4 +187,3 @@ describe('formatSessionList', () => {
     expect(output).toContain('session:');
   });
 });
-

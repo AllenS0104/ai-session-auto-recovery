@@ -1,7 +1,7 @@
 {
   "name": "asrp-cli",
-  "version": "0.1.0",
-  "description": "AI Session Recovery Protocol — Recover interrupted AI CLI sessions",
+  "version": "0.2.0",
+  "description": "Silent incident recovery and session continuity for AI CLI work",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -24,7 +24,14 @@
     "prepare": "npm run build",
     "prepublishOnly": "npm run build && npm test"
   },
-  "keywords": ["ai", "cli", "session", "recovery", "copilot", "checkpoint"],
+  "keywords": [
+    "ai",
+    "cli",
+    "session",
+    "recovery",
+    "copilot",
+    "checkpoint"
+  ],
   "author": "AllenS0104",
   "license": "MIT",
   "repository": {

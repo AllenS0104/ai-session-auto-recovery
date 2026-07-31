@@ -9,6 +9,7 @@ describe('runDoctor', () => {
     expect(names).toContain('Copilot session dir');
     expect(names).toContain('Recovery artifacts dir');
     expect(names).toContain('Clipboard (--copy)');
+    expect(names).toContain('Automatic protection');
     expect(names).toContain('mindkeep bridge');
     expect(typeof report.ok).toBe('boolean');
     // report.ok must be false iff at least one check is a hard failure

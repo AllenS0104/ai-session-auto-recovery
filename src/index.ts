@@ -5,7 +5,13 @@ import chalk from 'chalk';
 import { scanSessions, findSession } from './scanner.js';
 import { detectStatus } from './recovery/detector.js';
 import { buildRecoveryContext } from './recovery/context-builder.js';
-import { formatSessionList, formatStatus, formatRecoveryContext } from './recovery/formatter.js';
+import {
+  formatIncidentDashboard,
+  formatIncidentList,
+  formatSessionList,
+  formatStatus,
+  formatRecoveryContext,
+} from './recovery/formatter.js';
 import { runWatch } from './watch.js';
 import { getDaemonStatus, startDaemon, stopDaemon } from './daemon.js';
 import { isSamePath, projectFolderName } from './path-utils.js';
@@ -16,13 +22,55 @@ import { runDoctor } from './doctor.js';
 import { writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { createInterface } from 'readline';
+import {
+  dismissIncident,
+  getLatestOpenIncident,
+  listIncidents,
+  observeIncidentScan,
+  type IncidentScanItem,
+} from './incidents.js';
+import { disableAutoStart, enableAutoStart, getAutoStartStatus } from './autostart.js';
 
 const program = new Command();
 
 program
   .name('asrp')
   .description('AI Session Recovery Protocol — Recover interrupted AI CLI sessions')
-  .version('0.1.0');
+  .version('0.2.0')
+  .action(async () => {
+    const items = await scanWithStatus();
+    await observeIncidentScan(items);
+    let incident = await getLatestOpenIncident();
+    if (!incident) {
+      await observeIncidentScan(items, { discoverUntracked: true });
+      incident = await getLatestOpenIncident();
+    }
+    const protection = await getAutoStartStatus();
+
+    if (!incident) {
+      console.log(chalk.green('✅ No recent unexpected interruption needs attention.'));
+      if (protection.supported && !protection.enabled) {
+        console.log(chalk.dim('Automatic protection is off. Run `asrp enable` to enable it.'));
+      }
+      return;
+    }
+
+    const sessionById = new Map(items.map(item => [item.session.id, item.session]));
+    const affectedWork = await Promise.all(
+      incident.sessions.map(async affected => {
+        const session = sessionById.get(affected.sessionId);
+        return {
+          affected,
+          context: session ? await buildRecoveryContext(session) : null,
+        };
+      })
+    );
+
+    console.log(formatIncidentDashboard(incident, affectedWork));
+    if (protection.supported && !protection.enabled) {
+      console.log(chalk.dim('Automatic protection is off. Run `asrp enable` to protect future work.'));
+    }
+  });
 
 program
   .command('status')
@@ -54,6 +102,28 @@ program
       console.log(formatStatus(session, detection));
     }
     console.log(chalk.dim(`\nRun ${chalk.white('asrp recover <session-id>')} to generate recovery context`));
+  });
+
+program
+  .command('incidents')
+  .description('List recorded interruption incidents')
+  .option('--open', 'Show only incidents that have not been dismissed')
+  .action(async (options: { open?: boolean }) => {
+    const incidents = await listIncidents();
+    console.log(formatIncidentList(options.open ? incidents.filter(item => !item.dismissedAt) : incidents));
+  });
+
+program
+  .command('dismiss [incidentId]')
+  .description('Dismiss an interruption incident (defaults to the latest open incident)')
+  .action(async (incidentId?: string) => {
+    const incident = await dismissIncident(incidentId);
+    if (!incident) {
+      console.error(chalk.red(`❌ Incident not found${incidentId ? `: ${incidentId}` : ''}`));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(chalk.green(`✅ Dismissed incident ${incident.id}`));
   });
 
 program
@@ -176,7 +246,8 @@ program
   .option('--quiet', 'Reduce console output')
   .option('--cwd-only', 'Only watch sessions for the current working directory')
   .option('--mindkeep', 'Auto-push each newly captured interrupted session as a mindkeep recap')
-  .action(async (options: { interval: string; once?: boolean; quiet?: boolean; cwdOnly?: boolean; mindkeep?: boolean }) => {
+  .option('--guard-only', 'Skip active-session snapshots and capture full context only after interruption')
+  .action(async (options: { interval: string; once?: boolean; quiet?: boolean; cwdOnly?: boolean; mindkeep?: boolean; guardOnly?: boolean }) => {
     const intervalSeconds = Number.parseInt(options.interval, 10);
 
     await runWatch({
@@ -185,6 +256,7 @@ program
       quiet: options.quiet,
       cwdOnly: options.cwdOnly,
       mindkeep: options.mindkeep,
+      guardOnly: options.guardOnly,
     });
   });
 
@@ -204,6 +276,48 @@ program
     console.log(chalk.dim(`   PID: ${status.pid ?? 'unknown'}`));
     console.log(chalk.dim(`   PID file: ${status.pidFile}`));
     console.log(chalk.dim(`   Log file: ${status.logFile}`));
+  });
+
+program
+  .command('enable')
+  .description('Enable silent ASRP protection at Windows logon and start it now')
+  .option('--interval <seconds>', 'Polling interval in seconds', '30')
+  .action(async (options: { interval: string }) => {
+    const parsed = Number.parseInt(options.interval, 10);
+    const status = await enableAutoStart({
+      intervalSeconds: Number.isFinite(parsed) ? parsed : 30,
+    });
+    if (!status.supported) {
+      console.error(chalk.red(`❌ ${status.detail}`));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(chalk.green('✅ Automatic ASRP protection enabled'));
+    console.log(chalk.dim(`   Startup file: ${status.startupFile}`));
+  });
+
+program
+  .command('disable')
+  .description('Disable automatic ASRP protection and stop the background watcher')
+  .action(async () => {
+    const status = await disableAutoStart();
+    if (!status.supported) {
+      console.error(chalk.red(`❌ ${status.detail}`));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(chalk.green('✅ Automatic ASRP protection disabled'));
+  });
+
+program
+  .command('protection')
+  .description('Show automatic protection and background watcher status')
+  .action(async () => {
+    const [autoStart, daemon] = await Promise.all([getAutoStartStatus(), getDaemonStatus()]);
+    console.log(chalk.bold('\n🛡 ASRP Protection\n'));
+    console.log(`  Automatic startup: ${autoStart.enabled ? chalk.green('enabled') : chalk.yellow('disabled')}`);
+    console.log(`  Background watcher: ${daemon.running ? chalk.green(`running (PID ${daemon.pid})`) : chalk.yellow('not running')}`);
+    console.log(chalk.dim(`  ${autoStart.detail}`));
   });
 
 program
@@ -383,3 +497,13 @@ program
   });
 
 program.parse();
+
+async function scanWithStatus(): Promise<IncidentScanItem[]> {
+  const sessions = await scanSessions();
+  return Promise.all(
+    sessions.map(async session => ({
+      session,
+      detection: await detectStatus(session),
+    }))
+  );
+}

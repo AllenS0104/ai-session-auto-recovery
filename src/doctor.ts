@@ -4,6 +4,7 @@ import { access, mkdir, readdir } from 'fs/promises';
 import { constants } from 'fs';
 import { scanSessions } from './scanner.js';
 import { resolveMindkeepPython } from './bridge/mindkeep.js';
+import { getAutoStartStatus } from './autostart.js';
 
 export interface DoctorCheck {
   name: string;
@@ -100,7 +101,16 @@ export async function runDoctor(): Promise<DoctorReport> {
     detail: clipboardOk ? 'available' : 'clipboardy not loadable — --copy will fall back to stdout',
   });
 
-  // 5. mindkeep bridge (optional, long-term memory)
+  // 5. Silent automatic protection
+  const protection = await getAutoStartStatus();
+  checks.push({
+    name: 'Automatic protection',
+    ok: protection.enabled,
+    level: protection.enabled ? 'ok' : 'warn',
+    detail: protection.supported ? protection.detail : protection.detail,
+  });
+
+  // 6. mindkeep bridge (optional, long-term memory)
   const mk = resolveMindkeepPython();
   checks.push({
     name: 'mindkeep bridge',

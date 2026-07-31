@@ -3,6 +3,7 @@ import type { SessionInfo } from '../scanner.js';
 import type { DetectionResult } from './detector.js';
 import type { RecoveryContext } from './context-builder.js';
 import { projectFolderName, sessionLabel, isMeaningfulSummary, shortenPath, tildifyPath } from '../path-utils.js';
+import type { Incident } from '../incidents.js';
 
 export function formatStatus(session: SessionInfo, detection: DetectionResult): string {
   const statusIcon = {
@@ -222,6 +223,79 @@ export function formatRecoveryContext(ctx: RecoveryContext): string {
   lines.push('');
 
   return lines.join('\n');
+}
+
+export function formatIncidentDashboard(
+  incident: Incident,
+  items: Array<{ affected: Incident['sessions'][number]; context: RecoveryContext | null }>
+): string {
+  const detectedAt = new Date(incident.detectedAt);
+  const lines = [
+    chalk.bold('\n🛟 ASRP Recovery'),
+    '',
+    `${chalk.yellow('Unexpected interruption detected:')} ${detectedAt.toLocaleString()}`,
+    `${chalk.dim('Incident:')} ${incident.id}`,
+    `${chalk.dim('Affected work:')} ${items.length} session(s)`,
+    '',
+  ];
+
+  for (let index = 0; index < items.length; index++) {
+    const { affected, context } = items[index];
+    const cwd = context?.session.cwd ?? affected.cwd;
+    const summary = context?.session.summary ?? affected.summary;
+    const sessionId = context?.session.id ?? affected.sessionId;
+    const updatedAt = context?.session.updatedAt ?? new Date(affected.updatedAt);
+    const inProgress = context?.todos?.todos.filter(todo => todo.status === 'in_progress') ?? [];
+    const lastRequest = context?.events?.userMessages.at(-1);
+    const lastChange = context?.events?.recentFileChanges.at(-1);
+
+    lines.push(`${chalk.bold(`${index + 1}.`)} ${chalk.cyan(projectFolderName(cwd))}`);
+    if (isMeaningfulSummary(summary)) {
+      lines.push(`   ${chalk.dim('Task:')} ${summary}`);
+    }
+    if (inProgress.length > 0) {
+      lines.push(`   ${chalk.dim('In progress:')} ${inProgress.map(todo => todo.title).join(', ')}`);
+    }
+    if (lastRequest) {
+      lines.push(`   ${chalk.dim('Last request:')} ${singleLine(lastRequest, 120)}`);
+    }
+    if (lastChange) {
+      lines.push(`   ${chalk.dim('Last change:')} ${lastChange.path} (${lastChange.action})`);
+    }
+    lines.push(
+      `   ${chalk.dim('Last active:')} ${updatedAt.toLocaleString()} (${formatAge(updatedAt)})`,
+      `   ${chalk.dim('Recover:')} asrp recover ${sessionId.slice(0, 8)}`,
+      ''
+    );
+  }
+
+  lines.push(
+    chalk.dim(`Run \`asrp inspect <session-id>\` for details.`),
+    chalk.dim(`Run \`asrp dismiss ${incident.id}\` when this incident no longer needs attention.`),
+    ''
+  );
+  return lines.join('\n');
+}
+
+export function formatIncidentList(incidents: Incident[]): string {
+  if (incidents.length === 0) return chalk.dim('No interruption incidents recorded.');
+
+  const lines = [chalk.bold(`\n🗂 ASRP Incidents (${incidents.length})\n`)];
+  for (const incident of incidents) {
+    const state = incident.dismissedAt ? chalk.dim('dismissed') : chalk.yellow('open');
+    const projects = incident.sessions.map(session => projectFolderName(session.cwd)).join(', ');
+    lines.push(
+      `  ${state}  ${chalk.cyan(incident.id)}  ${new Date(incident.detectedAt).toLocaleString()}`,
+      `        ${incident.sessions.length} affected: ${projects}`
+    );
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+function singleLine(value: string, maxLength: number): string {
+  const compact = value.replace(/\s+/g, ' ').trim();
+  return compact.length > maxLength ? compact.slice(0, maxLength - 3) + '...' : compact;
 }
 
 function formatAge(date: Date): string {

@@ -2,9 +2,9 @@
 
 > *Like LSP for language servers, but for AI session continuity.*
 
-一套开放标准协议，让所有 AI CLI 工具（Copilot CLI、Cursor、Windsurf、Cline 等）能够以统一格式保存和恢复工作会话。
+一个静默运行、按需唤醒的 AI CLI 工作事故恢复器，同时提供跨工具的开放恢复协议。
 
-**我们不做工具，我们做协议。**
+**平时不打扰，出事后输入 `asrp`，立即看到本次意外中断影响了哪些工作。**
 
 ## 问题
 
@@ -12,7 +12,11 @@
 
 ## 解决方案
 
-ASRP 定义：
+ASRP 提供：
+- **事故恢复面板** — 裸命令 `asrp` 只展示最近一次未处理事故影响的工作
+- **静默自动保护** — Windows 登录后自动启动低开销 watcher，不弹窗、不注入终端
+- **任务级现场回顾** — 展示项目、进行中 TODO、最后请求、最近修改和恢复入口
+- **事故生命周期** — 查看历史事故，并在处理完成后 dismiss
 - **统一 Checkpoint 格式** — JSON Schema 规范，所有工具通用
 - **标准目录结构** — `~/.asrp/sessions/` 统一存储
 - **恢复流程规范** — Detect → Present → Restore → Resume
@@ -30,11 +34,14 @@ ASRP 定义：
 
 ## 开发状态
 
-🟢 **MVP 原型已跑通** — 已可扫描 Copilot CLI 的本地 session，并生成可直接粘贴回新会话的恢复上下文。
+🟢 **v0.2 恢复体验已跑通** — 可静默监测异常退出、按事故归类受影响工作，并生成可直接粘贴回新会话的恢复上下文。
 
 ### 当前已验证能力
 
 - `status`：扫描中断的 session
+- 裸 `asrp`：展示最近一次未处理事故及受影响任务
+- `incidents` / `dismiss`：查看和处理事故记录
+- `enable` / `disable` / `protection`：管理 Windows 静默自动保护
 - `list`：列出全部 session 及状态
 - `recover`：生成恢复上下文
 - `recover --copy`：复制恢复上下文到剪贴板
@@ -65,14 +72,17 @@ npm run build
 npm link
 
 asrp doctor
+asrp enable             # 一次启用，之后随 Windows 登录静默保护
+asrp                    # 意外中断后，查看本次受影响的工作
+asrp protection         # 查看自动保护状态
+asrp incidents          # 查看事故历史
+asrp dismiss            # 标记最近事故已处理
 asrp status
 asrp list
 asrp list --full
 asrp recover <session-id> --copy
 asrp export <session-id> -o session-backup.json
-asrp watch --interval 30
-asrp start --interval 30
-asrp bg-status
+asrp watch --once       # 手动单次扫描
 ```
 
 > 💡 第一次使用先跑 `asrp doctor`：它会检查 Node 版本、Copilot session 目录、恢复产物目录可写性、剪贴板与 mindkeep 桥接是否可用，并给出 ✓/!/✗ 诊断（`!` = 可选项未就绪、不阻塞；`✗` = 必须修复）。
@@ -104,9 +114,39 @@ asrp clean --older-than 30d --yes      # 跳过确认（非交互/脚本场景�
 - **实删不可逆**：交互终端会列出将删文件并要求确认；非交互 shell 下不带 `--yes` 会拒绝执行。
 - `--older-than` 必须大于 0，且格式合法（如 `30d`/`12h`/`2w`），否则命令报错退出，避免误删。
 
-### 自动后台模式
+### 静默自动保护
 
-如果你希望它像守护进程一样一直盯着：
+首次启用：
+
+```bash
+asrp enable
+asrp protection
+```
+
+启用后，ASRP 会在 Windows 登录时静默启动低开销 guard。它不会弹窗，不会修改终端启动流程，也不会向 Copilot CLI 注入提示。guard 只跟踪 session 状态；发现真正的异常中断后才生成完整恢复快照。
+
+意外关闭 CLI、窗口崩溃或 Windows 重启后，按需运行：
+
+```bash
+asrp
+```
+
+裸命令只显示最近一次未处理事故影响的项目与任务，包括进行中的 TODO、最后请求、最近文件修改和对应的 `recover` 命令。处理完成后：
+
+```bash
+asrp dismiss
+```
+
+查看历史事故或关闭自动保护：
+
+```bash
+asrp incidents
+asrp disable
+```
+
+### 手动后台模式
+
+调试或临时使用时仍可手动控制 watcher：
 
 ```bash
 asrp start --interval 30
@@ -153,9 +193,10 @@ C:\Users\<you>\.asrp\recoveries\
 
 ### 当前产品模式
 
-1. **Passive Recover Mode** — 默认模式，读取 Copilot CLI 已落盘的 session 数据并恢复。
-2. **Protocol Mode** — 将恢复格式沉淀为 ASRP 标准，面向更多 AI CLI 工具。
-3. **Watch Mode** — 后续阶段，增加后台监控和主动 checkpoint。
+1. **Incident Recovery Mode** — 默认入口；输入 `asrp` 查看最近事故影响的工作。
+2. **Silent Guard Mode** — Windows 登录后静默监测，异常中断时记录事故并生成恢复快照。
+3. **Passive Recover Mode** — 按 session 读取 Copilot CLI 已落盘数据并恢复。
+4. **Protocol Mode** — 将恢复格式沉淀为 ASRP 标准，面向更多 AI CLI 工具。
 
 ## License
 
