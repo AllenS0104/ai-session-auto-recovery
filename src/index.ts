@@ -6,6 +6,7 @@ import { scanSessions, findSession } from './scanner.js';
 import { detectStatus } from './recovery/detector.js';
 import { buildRecoveryContext } from './recovery/context-builder.js';
 import {
+  formatCommandHints,
   formatIncidentDashboard,
   formatIncidentList,
   formatSessionList,
@@ -48,10 +49,11 @@ program
     const protection = await getAutoStartStatus();
 
     if (!incident) {
-      console.log(chalk.green('✅ No recent unexpected interruption needs attention.'));
+      console.log(chalk.green('\n✅ No recent unexpected interruption needs attention.\n'));
       if (protection.supported && !protection.enabled) {
-        console.log(chalk.dim('Automatic protection is off. Run `asrp enable` to enable it.'));
+        console.log(chalk.dim('Automatic protection is off. Run `asrp enable` to enable it.\n'));
       }
+      console.log(formatCommandHints());
       return;
     }
 
@@ -67,6 +69,7 @@ program
     );
 
     console.log(formatIncidentDashboard(incident, affectedWork));
+    console.log(formatCommandHints({ incidentId: incident.id }));
     if (protection.supported && !protection.enabled) {
       console.log(chalk.dim('Automatic protection is off. Run `asrp enable` to protect future work.'));
     }

@@ -131,7 +131,7 @@ asrp protection
 asrp
 ```
 
-裸命令只显示最近一次未处理事故影响的项目与任务，包括进行中的 TODO、最后请求、最近文件修改和对应的 `recover` 命令。处理完成后：
+裸命令只显示最近一次未处理事故影响的项目与任务，包括进行中的 TODO、最后请求、最近文件修改和对应的 `recover` 命令，末尾还会附上常用命令清单（`recover` / `inspect` / `dismiss` / `list` / `status` / `incidents` / `protection` / `doctor` / `--help`），不必额外查帮助。处理完成后：
 
 ```bash
 asrp dismiss

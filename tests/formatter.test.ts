@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatCommandHints,
   formatIncidentDashboard,
   formatRecoveryContext,
   formatSessionList,
@@ -164,6 +165,25 @@ describe('formatSessionList', () => {
       expect(output).toContain('Upgrade recovery flow');
       expect(output).toContain('Building incident dashboard');
       expect(output).toContain('asrp recover abcdef12');
+    });
+  });
+
+  describe('formatCommandHints', () => {
+    it('lists the common commands so bare `asrp` is never a dead end', () => {
+      const output = formatCommandHints();
+      expect(output).toContain('Commands');
+      expect(output).toContain('asrp recover');
+      expect(output).toContain('asrp list');
+      expect(output).toContain('asrp status');
+      expect(output).toContain('asrp incidents');
+      expect(output).toContain('asrp doctor');
+      expect(output).toContain('asrp --help');
+    });
+
+    it('includes the dismiss command for an open incident', () => {
+      const output = formatCommandHints({ incidentId: 'inc-20260731013000-test' });
+      expect(output).toContain('asrp dismiss inc-20260731013000-test');
+      expect(output).toContain('asrp inspect <session-id>');
     });
   });
 

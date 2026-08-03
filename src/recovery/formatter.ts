@@ -270,10 +270,43 @@ export function formatIncidentDashboard(
   }
 
   lines.push(
-    chalk.dim(`Run \`asrp inspect <session-id>\` for details.`),
-    chalk.dim(`Run \`asrp dismiss ${incident.id}\` when this incident no longer needs attention.`),
+    chalk.dim('Pick a session above, then run the matching command below.'),
     ''
   );
+  return lines.join('\n');
+}
+
+export function formatCommandHints(options: { incidentId?: string } = {}): string {
+  const rows: Array<[string, string]> = [];
+
+  if (options.incidentId) {
+    rows.push(
+      ['asrp recover <session-id>', 'Generate recovery context to paste into a new session'],
+      ['asrp inspect <session-id>', 'Show full details for one session'],
+      [`asrp dismiss ${options.incidentId}`, 'Mark this interruption as handled']
+    );
+  } else {
+    rows.push(
+      ['asrp recover [session-id]', 'Generate recovery context to paste into a new session'],
+      ['asrp inspect <session-id>', 'Show full details for one session']
+    );
+  }
+
+  rows.push(
+    ['asrp list', 'List all known sessions'],
+    ['asrp status', 'Scan for interrupted sessions'],
+    ['asrp incidents', 'List recorded interruption incidents'],
+    ['asrp protection', 'Show automatic protection and watcher status'],
+    ['asrp doctor', 'Check your environment is ready to recover'],
+    ['asrp --help', 'Show all commands']
+  );
+
+  const width = Math.max(...rows.map(([command]) => command.length));
+  const lines = [chalk.bold('Commands')];
+  for (const [command, description] of rows) {
+    lines.push(`  ${chalk.cyan(command.padEnd(width))}  ${chalk.dim(description)}`);
+  }
+  lines.push('');
   return lines.join('\n');
 }
 
